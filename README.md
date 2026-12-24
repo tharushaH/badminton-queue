@@ -1,0 +1,52 @@
+# Badminton Queue
+
+Sign up for weekly badminton sessions, check in at the venue, and share courts fairly through one queue. One Expo codebase runs on iOS, Android and the web.
+
+There is no server yet. A mock backend keeps sample data on the device, and logins and push notifications are simulated.
+
+## Run it
+
+```sh
+npm install
+npm start          # then press w for web, or scan the code with Expo Go
+npm test           # queue, sign-up and permission rules
+npm run typecheck
+```
+
+The **Demo** button switches between the member app, kiosk and organizer tools, and simulates other players. In a browser, open the kiosk in a second tab to see both update together. If the sample session has ended, choose **Reset sample data**.
+
+## Queue rules
+
+- One queue feeds every court. Groups of four are open for anyone to join.
+- A free court calls the first full group. Any of its players, or the kiosk, starts the game.
+- A short group is passed over but keeps its place. After it is skipped twice, players from the next finished game fill it, chosen at random.
+- A called group that hasn't started after 3 minutes can be skipped. It drops one place.
+- Any player in a game, or the kiosk, ends it. The group then rejoins at the back together.
+- Leaving a group opens a spot; the others keep their place.
+- When singles is allowed, a pair can opt in and keep its turn. Afterwards it rejoins as a pair.
+- A court closed mid-game finishes that game first.
+
+The limits are constants at the top of `src/domain/queue.ts`.
+
+## Code layout
+
+| Folder | What it holds |
+| --- | --- |
+| `src/domain` | All rules, as plain TypeScript with no React or storage. `commands.ts` is the only way state changes, and checks permissions. |
+| `src/backend` | The `Backend` interface, the mock behind it, and sample data. |
+| `src/state` | Connects the backend to React. |
+| `src/ui` | Shared components and theme. |
+| `src/app` | Screens (Expo Router): `/`, `/session/[id]`, `/kiosk/[id]`, `/organizer`. |
+
+## Connecting a real backend
+
+1. Implement `Backend` from `src/backend/backend.ts` and export it from `src/backend/index.ts`.
+2. Run `applyCommand` on the server so rules are enforced there. Work out the actor from the login; never trust the one the app sends.
+3. Process one command at a time per session, so two people can't take the same spot.
+4. Send push notifications when a group is called, replacing the simulation in `src/ui/CallAlerts.tsx`.
+5. Remove `DemoPanel` and the `demo` export.
+
+## Not decided yet
+
+- How people become members: open registration, approval or invitation.
+- Payments, which are deliberately left out.
