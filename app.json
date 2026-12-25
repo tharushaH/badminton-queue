@@ -1,13 +1,17 @@
 {
   "expo": {
     "name": "Badminton Queue",
-    "slug": "badminton-queue",
+    "slug": "tharthar",
     "version": "1.0.0",
     "orientation": "default",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
     "ios": {
-      "supportsTablet": true
+      "supportsTablet": true,
+      "bundleIdentifier": "scapt.badmintonqueue",
+      "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false
+      }
     },
     "android": {
       "adaptiveIcon": {
@@ -16,7 +20,8 @@
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
-      "predictiveBackGestureEnabled": false
+      "predictiveBackGestureEnabled": false,
+      "package": "scapt.badmintonqueue"
     },
     "web": {
       "favicon": "./assets/favicon.png",
@@ -26,6 +31,12 @@
     "plugins": [
       "expo-router"
     ],
-    "scheme": "badmintonqueue"
+    "scheme": "badmintonqueue",
+    "extra": {
+      "eas": {
+        "projectId": "9c831788-ce5f-4336-8792-a38e2585cd21"
+      }
+    },
+    "owner": "steaktharthar"
   }
 }

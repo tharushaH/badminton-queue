@@ -1,0 +1,13 @@
+name: Deploy website
+
+on:
+  push:
+    branches:
+      - main
+
+jobs:
+  deploy_web:
+    name: Deploy to EAS Hosting (production)
+    type: deploy
+    params:
+      prod: true
