@@ -4,6 +4,8 @@ Sign up for weekly badminton sessions, check in at the venue, and share courts f
 
 There is no server yet. A mock backend keeps sample data on the device, and logins and push notifications are simulated.
 
+The brief for this version is in [docs/plan-v1.md](docs/plan-v1.md).
+
 ## Run it
 
 ```sh
