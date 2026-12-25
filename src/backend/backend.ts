@@ -1,5 +1,5 @@
 import { Command } from '../domain/commands';
-import { Actor, AppData } from '../domain/types';
+import { Actor, AppData, Member } from '../domain/types';
 
 /**
  * Everything the app needs from a server. To connect a real one, implement this
@@ -9,6 +9,8 @@ export interface Backend {
   /** Loads the first snapshot. */
   init(): Promise<void>;
   getSnapshot(): AppData;
+  /** Checks a login and returns who it belongs to, or rejects with RuleError. */
+  signIn(email: string, password: string): Promise<Member>;
   /** Calls back on every change, including other devices' changes. Returns an unsubscribe function. */
   subscribe(listener: () => void): () => void;
   /**

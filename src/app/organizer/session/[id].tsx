@@ -2,13 +2,13 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
 import { EditScope, signUpsWith } from '../../../domain/sessions';
-import { useApp, useData, useSend } from '../../../state/AppProvider';
+import { useData, useMe, useSend } from '../../../state/AppProvider';
 import { day, timeRange } from '../../../ui/format';
-import { Body, Button, Card, Page, Sheet, Title } from '../../../ui/kit';
+import { Body, Button, Card, Page, Sheet, SportTag, Title } from '../../../ui/kit';
 
 export default function ManageSession() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { me } = useApp();
+  const me = useMe();
   const data = useData();
   const send = useSend({ kind: 'organizer', memberId: me.id });
   const [cancelling, setCancelling] = useState(false);
@@ -25,7 +25,10 @@ export default function ManageSession() {
 
   return (
     <Page title={session.title} back="Manage sessions">
-      <Body soft>{day(session.startsAt)}, {timeRange(session)}{'\n'}{session.venue}, {session.courts} courts</Body>
+      <View style={{ gap: 6 }}>
+        <SportTag sport={session.sport} />
+        <Body soft>{day(session.startsAt)}, {timeRange(session)}{'\n'}{session.venue}, {session.courts} courts</Body>
+      </View>
       {session.cancelled ? <Card><Title size={26}>This date is cancelled</Title></Card> : (
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
           <Button tone="primary" label="Open kiosk" onPress={() => router.push(`/kiosk/${session.id}`)} />

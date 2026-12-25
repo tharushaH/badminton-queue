@@ -1,18 +1,19 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { shiftDays, SUGGESTED_PLAYERS_PER_COURT } from '../../domain/sessions';
-import { useApp, useNow, useSend } from '../../state/AppProvider';
+import { shiftDays } from '../../domain/sessions';
+import { SPORTS } from '../../domain/sports';
+import { useMe, useNow, useSend } from '../../state/AppProvider';
 import { day } from '../../ui/format';
 import { Body, Button, Page, Stepper } from '../../ui/kit';
 import { SessionDraft, SessionForm } from '../../ui/SessionForm';
 
 export default function NewSession() {
-  const { me } = useApp();
+  const me = useMe();
   const now = useNow(60_000);
   const send = useSend({ kind: 'organizer', memberId: me.id });
   const [weeks, setWeeks] = useState(12);
   const [draft, setDraft] = useState<SessionDraft>({
-    settings: { title: '', venue: '', durationMin: 180, courts: 4, cap: 4 * SUGGESTED_PLAYERS_PER_COURT, signUpOpensDays: 7, lateCancelHours: 24 },
+    settings: { sport: 'badminton', title: '', venue: '', durationMin: 180, courts: 4, cap: 4 * SPORTS.badminton.playersPerCourt, signUpOpensDays: 7, lateCancelHours: 24 },
     weekday: 2,
     minutes: 19 * 60,
   });

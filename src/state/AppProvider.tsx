@@ -1,13 +1,17 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { backend } from '../backend';
-import { DEMO_MEMBER } from '../backend/seed';
 import { Command } from '../domain/commands';
 import { Actor, AppData, Id, Member, RuleError } from '../domain/types';
 
+/** Remembers who is signed in on this device. */
+const SIGNED_IN_KEY = 'badminton-queue/signed-in/v1';
+
 interface AppState {
-  /** The signed-in person. Login is mocked: the demo panel switches it. */
-  me: Member;
+  /** The signed-in person, or null on the login screen and the kiosk. */
+  me: Member | null;
   signInAs: (memberId: Id) => void;
+  signOut: () => void;
   message: string | null;
   showMessage: (text: string | null) => void;
 }
@@ -15,24 +19,32 @@ interface AppState {
 const Context = createContext<AppState | null>(null);
 
 export function AppProvider({ children, fallback }: { children: ReactNode; fallback: ReactNode }) {
-  const [ready, setReady] = useState(false);
+  const [saved, setSaved] = useState<Id | null | undefined>(undefined);
   useEffect(() => {
-    backend.init().then(() => setReady(true));
+    Promise.all([backend.init(), AsyncStorage.getItem(SIGNED_IN_KEY).catch(() => null)]).then(([, id]) => setSaved(id));
   }, []);
-  return ready ? <Loaded>{children}</Loaded> : fallback;
+  return saved === undefined ? fallback : <Loaded saved={saved}>{children}</Loaded>;
 }
 
-function Loaded({ children }: { children: ReactNode }) {
+function Loaded({ saved, children }: { saved: Id | null; children: ReactNode }) {
   const data = useData();
-  const [memberId, signInAs] = useState<Id>(DEMO_MEMBER);
+  const [memberId, setMemberId] = useState<Id | null>(saved);
   const [message, showMessage] = useState<string | null>(null);
   useEffect(() => {
     if (!message) return;
     const timer = setTimeout(() => showMessage(null), 4000);
     return () => clearTimeout(timer);
   }, [message]);
-  const me = data.members.find((m) => m.id === memberId) ?? data.members[0];
-  const value = useMemo(() => ({ me, signInAs, message, showMessage }), [me, message]);
+  const signInAs = useCallback((id: Id) => {
+    setMemberId(id);
+    AsyncStorage.setItem(SIGNED_IN_KEY, id).catch(() => {});
+  }, []);
+  const signOut = useCallback(() => {
+    setMemberId(null);
+    AsyncStorage.removeItem(SIGNED_IN_KEY).catch(() => {});
+  }, []);
+  const me = data.members.find((m) => m.id === memberId) ?? null;
+  const value = useMemo(() => ({ me, signInAs, signOut, message, showMessage }), [me, signInAs, signOut, message]);
   return <Context.Provider value={value}>{children}</Context.Provider>;
 }
 
@@ -42,19 +54,26 @@ export function useApp(): AppState {
   return value;
 }
 
+/** The signed-in member. Only for screens behind the login guard in `app/_layout.tsx`. */
+export function useMe(): Member {
+  const { me } = useApp();
+  if (!me) throw new Error('useMe needs a signed-in member');
+  return me;
+}
+
 export const useData = (): AppData =>
   useSyncExternalStore(backend.subscribe, backend.getSnapshot, backend.getSnapshot);
 
 /** Current server time, refreshed every `everyMs`. */
 export function useNow(everyMs = 1000): number {
-  const [now, setNow] = useState(backend.now);
-  const data = useData();
+  const [, setTick] = useState(0);
+  // Re-renders on every data change too, so skipping time ahead in the demo shows at once.
+  useData();
   useEffect(() => {
-    setNow(backend.now());
-    const timer = setInterval(() => setNow(backend.now()), everyMs);
+    const timer = setInterval(() => setTick((n) => n + 1), everyMs);
     return () => clearInterval(timer);
-  }, [everyMs, data]);
-  return now;
+  }, [everyMs]);
+  return backend.now();
 }
 
 /** Sends commands as one actor. Resolves to false, and shows why, when a rule says no. */

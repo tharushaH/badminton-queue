@@ -1,12 +1,13 @@
 import { ReactNode } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { Court, Id, LiveSession } from '../domain/types';
+import { StyleSheet, Text, View } from 'react-native';
+import { Clickable } from './Clickable';
+import { Court, Id, LiveSession, Sport } from '../domain/types';
 import { nameOf, shortName } from './format';
 import { color, font } from './theme';
 
 /** A court drawn to its real markings, with the players standing in the service boxes. */
-export function CourtTile({ court, live, selected, onPlayer, children }: {
-  court: Court; live: LiveSession; selected?: Id | null; onPlayer?: (id: Id) => void; children?: ReactNode;
+export function CourtTile({ court, live, sport = 'badminton', selected, onPlayer, children }: {
+  court: Court; live: LiveSession; sport?: Sport; selected?: Id | null; onPlayer?: (id: Id) => void; children?: ReactNode;
 }) {
   const called = court.game?.state === 'called';
   const closed = court.status === 'closed';
@@ -27,22 +28,36 @@ export function CourtTile({ court, live, selected, onPlayer, children }: {
         <Text style={[s.status, { color: text }]}>{status}</Text>
       </View>
       <View style={[s.markings, { borderColor: line }]}>
-        {mark({ left: 0, right: 0, top: '8%', height: 1 })}
-        {mark({ left: 0, right: 0, bottom: '8%', height: 1 })}
-        {mark({ top: 0, bottom: 0, left: '35%', width: 1 })}
-        {mark({ top: 0, bottom: 0, right: '35%', width: 1 })}
-        {mark({ top: '50%', left: 0, width: '35%', height: 1 })}
-        {mark({ top: '50%', right: 0, width: '35%', height: 1 })}
+        {sport === 'pickleball' ? (
+          <>
+            {/* The non-volley zone ("kitchen") runs 7 ft either side of the net on a 44 ft court. */}
+            {mark({ top: 0, bottom: 0, left: '34%', width: 1 })}
+            {mark({ top: 0, bottom: 0, right: '34%', width: 1 })}
+            {mark({ top: '50%', left: 0, width: '34%', height: 1 })}
+            {mark({ top: '50%', right: 0, width: '34%', height: 1 })}
+          </>
+        ) : (
+          <>
+            {mark({ left: 0, right: 0, top: '8%', height: 1 })}
+            {mark({ left: 0, right: 0, bottom: '8%', height: 1 })}
+            {mark({ top: 0, bottom: 0, left: '35%', width: 1 })}
+            {mark({ top: 0, bottom: 0, right: '35%', width: 1 })}
+            {mark({ top: '50%', left: 0, width: '35%', height: 1 })}
+            {mark({ top: '50%', right: 0, width: '35%', height: 1 })}
+          </>
+        )}
         {mark({ top: -5, bottom: -5, left: '50%', width: 3, marginLeft: -1.5 })}
         {!closed && !court.game && <Text style={[s.free, { color: text, backgroundColor: surface }]}>Waiting for a full group</Text>}
         {spots.map((id, i) => id && (
-          <Pressable
+          <Clickable
             key={id} disabled={!onPlayer} onPress={() => onPlayer?.(id)}
             accessibilityRole={onPlayer ? 'button' : undefined} accessibilityState={{ selected: id === selected }}
             style={[s.spot, i < 2 ? { left: 0 } : { right: 0 }, i % 2 ? { bottom: '8%' } : { top: '8%' }]}
           >
-            <Text numberOfLines={1} style={[s.name, { color: text }, id === selected && { backgroundColor: color.ink, color: color.white }]}>{shortName(nameOf(live, id))}</Text>
-          </Pressable>
+            {({ hovered }) => (
+              <Text numberOfLines={1} style={[s.name, { color: text }, hovered && { backgroundColor: called || closed ? 'rgba(18,37,31,0.15)' : 'rgba(255,255,255,0.25)' }, id === selected && { backgroundColor: color.ink, color: color.white }]}>{shortName(nameOf(live, id))}</Text>
+            )}
+          </Clickable>
         ))}
       </View>
       {children && <View style={s.actions}>{children}</View>}

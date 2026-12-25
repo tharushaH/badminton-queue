@@ -1,13 +1,19 @@
 export type Id = string;
 
+export type Sport = 'badminton' | 'pickleball' | 'volleyball';
+
 export interface Member {
   id: Id;
   name: string;
   role: 'member' | 'organizer';
+  /** Used to sign in. */
+  email?: string;
 }
 
 /** Settings an organizer chooses. Shared by a weekly series and each of its dates. */
 export interface SessionSettings {
+  /** Fixed once a series is created. */
+  sport: Sport;
   title: string;
   venue: string;
   durationMin: number;
@@ -68,11 +74,37 @@ export interface LiveSession {
   nextOrder: number;
 }
 
+export interface Tournament {
+  id: Id;
+  sport: Sport;
+  title: string;
+  venue: string;
+  /** Epoch milliseconds. */
+  startsAt: number;
+  durationMin: number;
+  /** Players register on their own; organizers form pairs and teams. */
+  format: 'singles' | 'doubles' | 'teams';
+  /** Most players accepted. Registration closes when it is reached. */
+  cap: number;
+  registrationClosesAt: number;
+  details: string;
+  cancelled: boolean;
+}
+
+export interface TournamentEntry {
+  tournamentId: Id;
+  memberId: Id;
+  status: 'registered' | 'withdrawn';
+  at: number;
+}
+
 export interface AppData {
   members: Member[];
   sessions: Session[];
   signUps: SignUp[];
   live: Record<Id, LiveSession>;
+  tournaments: Tournament[];
+  tournamentEntries: TournamentEntry[];
 }
 
 export type Actor =

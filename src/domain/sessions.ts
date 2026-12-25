@@ -1,11 +1,10 @@
 /** Session, sign-up and waitlist rules. */
 import { AppData, Id, RuleContext, RuleError, Session, SessionSettings, SignUp } from './types';
-import { MAX_COURTS, MIN_COURTS } from './queue';
+import { SPORTS } from './sports';
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 export const CHECK_IN_OPENS_MIN = 15;
-export const SUGGESTED_PLAYERS_PER_COURT = 6;
 
 export type EditScope = 'this' | 'thisAndLater';
 
@@ -81,8 +80,10 @@ export function confirmWalkIn(data: AppData, sessionId: Id, memberId: Id, ctx: R
 export function validateSettings(s: SessionSettings) {
   if (!s.title.trim()) throw new RuleError('Give the session a name.');
   if (!s.venue.trim()) throw new RuleError('Add a venue.');
-  if (s.courts < MIN_COURTS || s.courts > MAX_COURTS)
-    throw new RuleError(`Choose between ${MIN_COURTS} and ${MAX_COURTS} courts.`);
+  const sport = SPORTS[s.sport];
+  if (!sport) throw new RuleError('Choose a sport.');
+  if (s.courts < sport.minCourts || s.courts > sport.maxCourts)
+    throw new RuleError(`${sport.label} sessions need between ${sport.minCourts} and ${sport.maxCourts} courts.`);
   if (s.cap < 4) throw new RuleError('The player cap must be at least 4.');
 }
 
@@ -122,6 +123,7 @@ export function editSessions(
 ): Session[] {
   validateSettings(settings);
   const session = requireSession(data, sessionId);
+  if (settings.sport !== session.sport) throw new RuleError('A session’s sport can’t be changed. Create a new session instead.');
   const targets = inScope(data, session, scope);
   const midnight = (t: number) => new Date(t).setHours(0, 0, 0, 0);
   const dayShift = Math.round((midnight(startsAt) - midnight(session.startsAt)) / (24 * HOUR));

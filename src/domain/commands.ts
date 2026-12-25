@@ -4,6 +4,8 @@
  */
 import * as queue from './queue';
 import * as sessions from './sessions';
+import { SPORTS } from './sports';
+import * as tournaments from './tournaments';
 import { Actor, AppData, Id, LiveSession, RuleContext, RuleError, SessionSettings } from './types';
 
 type InSession<T> = T & { sessionId: Id };
@@ -29,9 +31,18 @@ export type Command =
   | InSession<{ type: 'setCourtOpen'; court: number; open: boolean }>
   | { type: 'createSeries'; settings: SessionSettings; startsAt: number; weeks: number }
   | InSession<{ type: 'editSession'; settings: SessionSettings; startsAt: number; scope: sessions.EditScope }>
-  | InSession<{ type: 'cancelSession'; scope: sessions.EditScope }>;
+  | InSession<{ type: 'cancelSession'; scope: sessions.EditScope }>
+  | { type: 'createTournament'; tournament: tournaments.TournamentDraft }
+  | { type: 'registerTournament'; tournamentId: Id; memberId: Id }
+  | { type: 'withdrawTournament'; tournamentId: Id; memberId: Id };
 
-const ORGANIZER_ONLY: Command['type'][] = ['promote', 'createSeries', 'editSession', 'cancelSession'];
+const ORGANIZER_ONLY: Command['type'][] = ['promote', 'createSeries', 'editSession', 'cancelSession', 'createTournament'];
+
+/** Commands that only make sense for sports that share courts through the queue. */
+const QUEUE_ONLY: Command['type'][] = [
+  'startGroup', 'joinGroup', 'leaveGroup', 'swapPlayers', 'setGroupSingles', 'setSinglesAllowed', 'reorderGroup',
+  'startGame', 'skipNoShow', 'endGame', 'setCourtOpen',
+];
 
 export function isAllowed(data: AppData, actor: Actor, cmd: Command): boolean {
   if (actor.kind === 'organizer')
@@ -44,6 +55,8 @@ export function isAllowed(data: AppData, actor: Actor, cmd: Command): boolean {
     case 'signUp':
     case 'cancelSignUp':
     case 'checkIn':
+    case 'registerTournament':
+    case 'withdrawTournament':
       return cmd.memberId === me;
     case 'checkOut':
     case 'startGroup':
@@ -67,12 +80,25 @@ export function applyCommand(current: AppData, actor: Actor, cmd: Command, ctx: 
   if (!isAllowed(current, actor, cmd)) throw new RuleError('You don’t have permission to do that.');
   const data: AppData = JSON.parse(JSON.stringify(current));
 
-  if (cmd.type === 'createSeries') {
-    sessions.createSeries(data, cmd.settings, cmd.startsAt, cmd.weeks, ctx);
-    return data;
+  switch (cmd.type) {
+    case 'createSeries':
+      sessions.createSeries(data, cmd.settings, cmd.startsAt, cmd.weeks, ctx);
+      return data;
+    case 'createTournament':
+      tournaments.createTournament(data, cmd.tournament, ctx);
+      return data;
+    case 'registerTournament':
+      tournaments.register(data, cmd.tournamentId, cmd.memberId, ctx);
+      return data;
+    case 'withdrawTournament':
+      tournaments.withdraw(data, cmd.tournamentId, cmd.memberId, ctx);
+      return data;
   }
 
   const session = sessions.requireSession(data, cmd.sessionId);
+  const sport = SPORTS[session.sport];
+  if (QUEUE_ONLY.includes(cmd.type) && !sport.queue)
+    throw new RuleError(`${sport.label} sessions don’t use the court queue.`);
   const live = (): LiveSession => (data.live[session.id] ??= queue.createLive(session.courts));
   const checkMemberIn = (memberId: Id) => {
     const member = data.members.find((m) => m.id === memberId);

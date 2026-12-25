@@ -1,15 +1,17 @@
 import { useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, useWindowDimensions, View } from 'react-native';
+import { ScrollView, StyleSheet, Switch, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { createLive, freePlayers, locate, NO_SHOW_GRACE_MS, openSpots } from '../../domain/queue';
 import { isCheckInOpen, signUpsWith } from '../../domain/sessions';
 import { Command } from '../../domain/commands';
+import { SPORTS } from '../../domain/sports';
 import { Court, Id, Session } from '../../domain/types';
 import { useApp, useData, useNow, useSend } from '../../state/AppProvider';
+import { Clickable } from '../../ui/Clickable';
 import { CourtTile } from '../../ui/CourtTile';
 import { nameOf, names, shortName, time } from '../../ui/format';
-import { Body, Button, Chip, Page, Sheet, Title, useConfirm } from '../../ui/kit';
+import { Body, Button, Chip, Page, Sheet, SportTag, Title, useConfirm } from '../../ui/kit';
 import { color, font } from '../../ui/theme';
 
 export default function KioskScreen() {
@@ -31,6 +33,7 @@ function Kiosk({ session }: { session: Session }) {
   const wide = useWindowDimensions().width >= 1000;
 
   const base = { sessionId: session.id };
+  const queued = SPORTS[session.sport].queue;
   const live = data.live[session.id] ?? createLive(session.courts);
   const selected = picked && live.players.some((p) => p.id === picked) ? picked : null;
   const place = selected ? locate(live, selected) : null;
@@ -63,13 +66,16 @@ function Kiosk({ session }: { session: Session }) {
   return (
     <View style={{ flex: 1, backgroundColor: color.page }}>
       <View style={[s.bar, { paddingTop: insets.top + 12 }]}>
-        <Title size={32} style={{ color: color.white }}>{session.title}</Title>
+        <View style={{ gap: 2 }}>
+          <SportTag sport={session.sport} light />
+          <Title size={32} style={{ color: color.white }}>{session.title}</Title>
+        </View>
         <Text style={s.clock}>{time(now)}</Text>
         <View style={{ flex: 1 }} />
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+        {queued && <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
           <Body style={{ color: color.white }}>Allow singles</Body>
           <Switch accessibilityLabel="Allow singles" value={live.singlesAllowed} onValueChange={(allowed) => { send({ type: 'setSinglesAllowed', ...base, allowed }); }} trackColor={{ true: color.court, false: color.inkSoft }} thumbColor={color.white} />
-        </View>
+        </View>}
         <Button small label="Check in a player" onPress={() => setAdding(true)} />
       </View>
 
@@ -86,6 +92,16 @@ function Kiosk({ session }: { session: Session }) {
 
       <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 110 }}>
         {!isCheckInOpen(session, now) && <Body style={{ marginBottom: 12, fontWeight: '600' }}>Check-in isn’t open for this session right now.</Body>}
+        {!queued ? (
+          <View style={{ gap: 12 }}>
+            <Title size={28}>{live.players.length} checked in</Title>
+            <Body soft>{SPORTS[session.sport].label} has no court queue yet. Tap a player to check them out.</Body>
+            {live.players.length === 0 && <Body soft>Nobody has checked in yet.</Body>}
+            <View style={s.wrap}>{live.players.map((p) => <Chip key={p.id} label={shortName(p.name)} selected={p.id === selected} onPress={() => setPicked(p.id === selected ? null : p.id)} style={{ flexBasis: 200, flexGrow: 0 }} />)}</View>
+            <Title size={28}>Signed up, not here yet</Title>
+            <Body soft>{expected.map((e) => memberName(e.memberId)).join(', ') || 'Everyone has arrived.'}</Body>
+          </View>
+        ) : (
         <View style={{ flexDirection: wide ? 'row' : 'column', gap: 24 }}>
           <View style={[s.courts, wide && { flex: 3 }]}>
             {live.courts.map((court) => {
@@ -93,7 +109,7 @@ function Kiosk({ session }: { session: Session }) {
               const left = Math.max(0, Math.ceil(wait / 1000));
               return (
                 <View key={court.number} style={{ flexGrow: 1, flexBasis: 320 }}>
-                  <CourtTile court={court} live={live} selected={selected} onPlayer={tapPlayer}>
+                  <CourtTile court={court} live={live} sport={session.sport} selected={selected} onPlayer={tapPlayer}>
                     {court.game?.state === 'called' && (
                       <>
                         <Button small tone="primary" label="Start game" onPress={() => send({ type: 'startGame', ...base, court: court.number })} />
@@ -123,13 +139,13 @@ function Kiosk({ session }: { session: Session }) {
                 <View style={[s.wrap, { flex: 1 }]}>
                   {group.playerIds.map(player)}
                   {Array.from({ length: openSpots(group) }, (_, slot) => (
-                    <Pressable
+                    <Clickable
                       key={slot} accessibilityRole="button" accessibilityLabel={`Open spot in group ${i + 1}`}
                       onPress={() => selected ? act({ type: 'joinGroup', ...base, playerId: selected, groupId: group.id }) : showMessage('Tap a player first, then the open spot.')}
-                      style={[s.open, selected && !group.playerIds.includes(selected) && { borderColor: color.court, backgroundColor: color.courtTint }]}
+                      style={({ hovered }) => [s.open, (hovered || (selected && !group.playerIds.includes(selected))) && { borderColor: color.court, backgroundColor: color.courtTint }]}
                     >
                       <Text style={{ fontSize: 16, color: color.inkSoft }}>Open spot</Text>
-                    </Pressable>
+                    </Clickable>
                   ))}
                   {live.singlesAllowed && group.playerIds.length === 2 && (
                     <Button small label={group.kind === 'singles' ? 'Singles, switch to doubles' : 'Play as singles'} onPress={() => send({ type: 'setGroupSingles', ...base, groupId: group.id, singles: group.kind !== 'singles' })} />
@@ -143,16 +159,17 @@ function Kiosk({ session }: { session: Session }) {
             ))}
           </View>
         </View>
+        )}
       </ScrollView>
 
       {selected && (
         <View style={[s.selection, { paddingBottom: insets.bottom + 12 }]}>
           <Body style={{ color: color.white, flexShrink: 1 }}>
             <Text style={{ fontWeight: '700' }}>{nameOf(live, selected)}</Text>
-            {midGame ? ' is playing. They can move once the game ends.' : ': tap an open spot to move, or another player to swap.'}
+            {!queued ? '' : midGame ? ' is playing. They can move once the game ends.' : ': tap an open spot to move, or another player to swap.'}
           </Body>
-          {!midGame && <Button small label="Start new group" onPress={() => act({ type: 'startGroup', ...base, playerId: selected })} />}
-          {place?.at !== 'free' && <Button small label="Take out of group" onPress={() => act({ type: 'leaveGroup', ...base, playerId: selected })} />}
+          {queued && !midGame && <Button small label="Start new group" onPress={() => act({ type: 'startGroup', ...base, playerId: selected })} />}
+          {queued && place?.at !== 'free' && <Button small label="Take out of group" onPress={() => act({ type: 'leaveGroup', ...base, playerId: selected })} />}
           <Button small tone="danger" label="Check out" onPress={() => confirm({ title: `Check out ${nameOf(live, selected)}?`, detail: 'They leave the session and their group gets an open spot.', action: 'Check out', onConfirm: () => act({ type: 'checkOut', ...base, playerId: selected }) })} />
           <Button small label="Done" onPress={() => setPicked(null)} />
         </View>
