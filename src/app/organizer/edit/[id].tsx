@@ -2,7 +2,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { EditScope, shiftDays } from '../../../domain/sessions';
 import { Session } from '../../../domain/types';
-import { useApp, useData, useSend } from '../../../state/AppProvider';
+import { useData, useMe, useSend } from '../../../state/AppProvider';
 import { day } from '../../../ui/format';
 import { Body, Button, Page, Sheet } from '../../../ui/kit';
 import { SessionDraft, SessionForm } from '../../../ui/SessionForm';
@@ -15,14 +15,14 @@ export default function EditScreen() {
 }
 
 function Edit({ session }: { session: Session }) {
-  const { me } = useApp();
+  const me = useMe();
   const send = useSend({ kind: 'organizer', memberId: me.id });
   const [choosing, setChoosing] = useState(false);
   const start = new Date(session.startsAt);
   const [draft, setDraft] = useState<SessionDraft>(() => {
-    const { title, venue, durationMin, courts, cap, signUpOpensDays, lateCancelHours } = session;
+    const { sport, title, venue, durationMin, courts, cap, signUpOpensDays, lateCancelHours } = session;
     return {
-      settings: { title, venue, durationMin, courts, cap, signUpOpensDays, lateCancelHours },
+      settings: { sport, title, venue, durationMin, courts, cap, signUpOpensDays, lateCancelHours },
       weekday: start.getDay(),
       minutes: start.getHours() * 60 + start.getMinutes(),
     };
@@ -35,7 +35,7 @@ function Edit({ session }: { session: Session }) {
   };
   return (
     <Page title="Edit session" back="Back">
-      <SessionForm draft={draft} onChange={setDraft} />
+      <SessionForm draft={draft} onChange={setDraft} sportLocked />
       <Body>New date: {day(moved)}. People already signed up keep their spots.</Body>
       <Button tone="primary" label="Save changes" onPress={() => setChoosing(true)} />
       <Sheet visible={choosing} onClose={() => setChoosing(false)} title="Change which dates?">

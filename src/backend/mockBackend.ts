@@ -3,11 +3,13 @@ import { Platform } from 'react-native';
 import { applyCommand, Command } from '../domain/commands';
 import { openSpots } from '../domain/queue';
 import { endsAt, isCheckInOpen, signUpsWith } from '../domain/sessions';
-import { Actor, AppData, Id, RuleContext } from '../domain/types';
+import { SPORTS } from '../domain/sports';
+import { Actor, AppData, Id, RuleContext, RuleError } from '../domain/types';
 import { Backend } from './backend';
 import { createSeed } from './seed';
 
-const STORAGE_KEY = 'badminton-queue/mock/v1';
+// v2 added sports and tournaments, so older saved data is replaced with the new sample data.
+const STORAGE_KEY = 'badminton-queue/mock/v2';
 
 interface Saved {
   data: AppData;
@@ -41,6 +43,16 @@ export class MockBackend implements Backend {
     return () => void this.listeners.delete(listener);
   };
 
+  /** Mock login: any password works for an email that belongs to a sample account. */
+  async signIn(email: string, password: string) {
+    const address = email.trim().toLowerCase();
+    if (!address) throw new RuleError('Enter your email.');
+    if (!password) throw new RuleError('Enter your password.');
+    const member = this.state.data.members.find((m) => m.email?.toLowerCase() === address);
+    if (!member) throw new RuleError('No account uses that email. Try a sample account below.');
+    return member;
+  }
+
   async send(actor: Actor, command: Command) {
     this.commit(applyCommand(this.state.data, actor, command, this.context()));
   }
@@ -52,7 +64,7 @@ export class MockBackend implements Backend {
   });
 
   private replaceWithSeed() {
-    this.state = { data: { members: [], sessions: [], signUps: [], live: {} }, clockOffset: 0 };
+    this.state = { data: { members: [], sessions: [], signUps: [], live: {}, tournaments: [], tournamentEntries: [] }, clockOffset: 0 };
     this.commit(createSeed(this.context()));
   }
 
@@ -73,10 +85,10 @@ export class MockBackend implements Backend {
       this.state = { ...this.state, clockOffset: this.state.clockOffset + minutes * 60_000 };
       this.commit(this.state.data);
     },
-    /** The session being played right now, if any. */
+    /** The queue session being played right now, if any. */
     liveSessionId: (): Id | undefined =>
       this.state.data.sessions
-        .filter((s) => isCheckInOpen(s, this.now()))
+        .filter((s) => SPORTS[s.sport].queue && isCheckInOpen(s, this.now()))
         .sort((a, b) => endsAt(a) - endsAt(b))[0]?.id,
     /** Someone who signed up arrives and takes the first open spot. */
     arrive: async (sessionId: Id, count: number, except: Id) => {

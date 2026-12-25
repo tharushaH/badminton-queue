@@ -7,8 +7,6 @@
 import { Court, Group, Id, LiveSession, Player, RuleContext, RuleError } from './types';
 
 export const GROUP_SIZE = 4;
-export const MIN_COURTS = 3;
-export const MAX_COURTS = 6;
 /** After this many skips, players from the next finished game fill a short group. */
 export const SKIPS_BEFORE_FILL = 2;
 /** How long a called group has to start before it can be skipped. */

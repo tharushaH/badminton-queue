@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { locate } from '../domain/queue';
+import { Member } from '../domain/types';
 import { useApp, useData, useSend } from '../state/AppProvider';
 import { names } from './format';
 import { Button, Title } from './kit';
@@ -15,6 +16,10 @@ import { color, font } from './theme';
  */
 export function CallAlerts() {
   const { me } = useApp();
+  return me ? <Alerts me={me} /> : null;
+}
+
+function Alerts({ me }: { me: Member }) {
   const data = useData();
   const send = useSend({ kind: 'member', memberId: me.id });
   const insets = useSafeAreaInsets();

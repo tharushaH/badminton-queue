@@ -6,7 +6,7 @@ import { Actor, AppData, RuleContext, SessionSettings } from './types';
 const START = new Date(2026, 9, 20, 19, 0).getTime(); // before the November clock change
 const HOUR = 3_600_000;
 const settings: SessionSettings = {
-  title: 'Tuesday', venue: 'Gym', durationMin: 180, courts: 3, cap: 4, signUpOpensDays: 7, lateCancelHours: 24,
+  sport: 'badminton', title: 'Tuesday', venue: 'Gym', durationMin: 180, courts: 3, cap: 4, signUpOpensDays: 7, lateCancelHours: 24,
 };
 const organizer: Actor = { kind: 'organizer', memberId: 'org' };
 const as = (memberId: string): Actor => ({ kind: 'member', memberId });
@@ -25,7 +25,7 @@ beforeEach(() => {
       { id: 'org', name: 'Org', role: 'organizer' },
       ...'abcdefg'.split('').map((id) => ({ id, name: id, role: 'member' as const })),
     ],
-    sessions: [], signUps: [], live: {},
+    sessions: [], signUps: [], live: {}, tournaments: [], tournamentEntries: [],
   };
   run(organizer, { type: 'createSeries', settings, startsAt: START, weeks: 4 });
   sessionId = data.sessions[0].id;
@@ -113,5 +113,61 @@ describe('weekly edits', () => {
     expect(data.sessions.map((s) => s.courts)).toEqual([4, 6, 6, 6]);
     expect(data.sessions.map((s) => clock(s.startsAt))).toEqual([[2, 19, 0], [3, 20, 30], [3, 20, 30], [3, 20, 30]]);
     expect(status('a')).toBe('confirmed');
+  });
+});
+
+describe('sports', () => {
+  it('gives volleyball check-in but no court queue', () => {
+    run(organizer, { type: 'createSeries', settings: { ...settings, sport: 'volleyball', courts: 2 }, startsAt: START, weeks: 1 });
+    const volleyball = data.sessions.at(-1)!.id;
+    run(as('a'), { type: 'signUp', sessionId: volleyball, memberId: 'a' });
+    ctx.now = START;
+    run(as('a'), { type: 'checkIn', sessionId: volleyball, memberId: 'a' });
+    expect(data.live[volleyball].players).toHaveLength(1);
+    expect(() => run(as('a'), { type: 'startGroup', sessionId: volleyball, playerId: 'a' })).toThrow('queue');
+    expect(() => run({ kind: 'kiosk', sessionId: volleyball }, { type: 'setSinglesAllowed', sessionId: volleyball, allowed: true })).toThrow('queue');
+  });
+
+  it('checks court limits per sport and keeps a series on its sport', () => {
+    expect(() => run(organizer, { type: 'createSeries', settings: { ...settings, sport: 'volleyball', courts: 4 }, startsAt: START, weeks: 1 })).toThrow('between 1 and 3');
+    expect(() => run(organizer, { type: 'editSession', sessionId, settings: { ...settings, sport: 'pickleball' }, startsAt: START, scope: 'this' })).toThrow('sport');
+  });
+});
+
+describe('tournaments', () => {
+  let tournamentId: string;
+  const entry = (id: string) => data.tournamentEntries.find((e) => e.memberId === id)?.status;
+  beforeEach(() => {
+    run(organizer, {
+      type: 'createTournament',
+      tournament: {
+        sport: 'badminton', title: 'Open', venue: 'Gym', startsAt: START + 14 * 24 * HOUR, durationMin: 480,
+        format: 'doubles', cap: 3, registrationClosesAt: START + 7 * 24 * HOUR, details: '',
+      },
+    });
+    tournamentId = data.tournaments[0].id;
+  });
+
+  it('registers members up to the cap, and a withdrawal frees a spot', () => {
+    for (const id of 'abc') run(as(id), { type: 'registerTournament', tournamentId, memberId: id });
+    expect(() => run(as('d'), { type: 'registerTournament', tournamentId, memberId: 'd' })).toThrow('full');
+    run(as('a'), { type: 'withdrawTournament', tournamentId, memberId: 'a' });
+    run(as('d'), { type: 'registerTournament', tournamentId, memberId: 'd' });
+    expect([entry('a'), entry('d')]).toEqual(['withdrawn', 'registered']);
+  });
+
+  it('closes registration at the deadline and stops withdrawals once it starts', () => {
+    run(as('a'), { type: 'registerTournament', tournamentId, memberId: 'a' });
+    ctx.now = START + 7 * 24 * HOUR;
+    expect(() => run(as('b'), { type: 'registerTournament', tournamentId, memberId: 'b' })).toThrow('closed');
+    ctx.now = START + 14 * 24 * HOUR;
+    expect(() => run(as('a'), { type: 'withdrawTournament', tournamentId, memberId: 'a' })).toThrow('started');
+  });
+
+  it('only lets members register themselves, and only organizers create tournaments', () => {
+    expect(() => run(as('a'), { type: 'registerTournament', tournamentId, memberId: 'b' })).toThrow('permission');
+    expect(() => run({ kind: 'kiosk', sessionId }, { type: 'registerTournament', tournamentId, memberId: 'a' })).toThrow('permission');
+    const draft = { ...data.tournaments[0], title: 'Another' };
+    expect(() => run(as('a'), { type: 'createTournament', tournament: draft })).toThrow('permission');
   });
 });

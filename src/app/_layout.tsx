@@ -18,12 +18,31 @@ export default function RootLayout() {
     <SafeAreaProvider>
       <StatusBar style="dark" />
       <AppProvider fallback={blank}>
-        <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: color.page } }} />
+        <Routes />
         <DemoPanel />
         <CallAlerts />
         <Message />
       </AppProvider>
     </SafeAreaProvider>
+  );
+}
+
+/** Everything but the login screen and the kiosk needs someone signed in. The kiosk is a shared venue computer. */
+function Routes() {
+  const signedIn = !!useApp().me;
+  return (
+    <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: color.page } }}>
+      <Stack.Protected guard={signedIn} redirectTo="login">
+        <Stack.Screen name="index" />
+        <Stack.Screen name="session/[id]" />
+        <Stack.Screen name="tournament/[id]" />
+        <Stack.Screen name="organizer" />
+      </Stack.Protected>
+      <Stack.Protected guard={!signedIn}>
+        <Stack.Screen name="login" />
+      </Stack.Protected>
+      <Stack.Screen name="kiosk/[id]" />
+    </Stack>
   );
 }
 

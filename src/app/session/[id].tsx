@@ -1,35 +1,42 @@
 import { useLocalSearchParams } from 'expo-router';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
+import { Clickable } from '../../ui/Clickable';
 import { isReady, locate, openSpots } from '../../domain/queue';
 import {
   CHECK_IN_OPENS_MIN, checkInOpensAt, endsAt, findSignUp, isCheckInOpen, isLateCancel, isSignUpOpen, signUpOpensAt, signUpsWith,
 } from '../../domain/sessions';
+import { SPORTS } from '../../domain/sports';
 import { Group, LiveSession, Session } from '../../domain/types';
-import { useApp, useData, useNow, useSend } from '../../state/AppProvider';
+import { useData, useMe, useNow, useSend } from '../../state/AppProvider';
 import { CourtTile } from '../../ui/CourtTile';
 import { day, nameOf, names, ordinal, plural, shortName, time, timeRange } from '../../ui/format';
-import { Body, Button, Card, Page, Title, useConfirm } from '../../ui/kit';
+import { Body, Button, Card, Page, Section, SportTag, Title, useConfirm } from '../../ui/kit';
 import { color, font } from '../../ui/theme';
 
 export default function SessionScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const data = useData();
-  const { me } = useApp();
+  const me = useMe();
   const session = data.sessions.find((s) => s.id === id);
-  if (!session) return <Page title="Session not found" back="Sessions"><Body>It may have been removed.</Body></Page>;
+  if (!session) return <Page title="Session not found" back="Home"><Body>It may have been removed.</Body></Page>;
   const live = data.live[session.id];
   const checkedIn = live?.players.some((p) => p.id === me.id);
   return (
-    <Page title={session.title} back="Sessions">
-      <Body soft>{day(session.startsAt)}, {timeRange(session)}{'\n'}{session.venue}, {session.courts} courts</Body>
-      {checkedIn ? <LiveView session={session} live={live} /> : <SignUpCard session={session} />}
+    <Page title={session.title} back="Home">
+      <View style={{ gap: 6 }}>
+        <SportTag sport={session.sport} />
+        <Body soft>{day(session.startsAt)}, {timeRange(session)}{'\n'}{session.venue}, {plural(session.courts, 'court')}</Body>
+      </View>
+      {!checkedIn ? <SignUpCard session={session} />
+        : SPORTS[session.sport].queue ? <LiveView session={session} live={live} />
+        : <CheckedInView session={session} live={live} />}
     </Page>
   );
 }
 
 function SignUpCard({ session }: { session: Session }) {
   const data = useData();
-  const { me } = useApp();
+  const me = useMe();
   const now = useNow(5000);
   const send = useSend({ kind: 'member', memberId: me.id });
   const [confirm, dialog] = useConfirm();
@@ -97,7 +104,7 @@ function SignUpCard({ session }: { session: Session }) {
 }
 
 function LiveView({ session, live }: { session: Session; live: LiveSession }) {
-  const { me } = useApp();
+  const me = useMe();
   const send = useSend({ kind: 'member', memberId: me.id });
   const [confirm, dialog] = useConfirm();
   const where = locate(live, me.id);
@@ -109,7 +116,7 @@ function LiveView({ session, live }: { session: Session; live: LiveSession }) {
     <>
       {where.at === 'court' ? (
         <>
-          <CourtTile court={where.court} live={live}>
+          <CourtTile court={where.court} live={live} sport={session.sport}>
             {playing
               ? <Button tone="onCourt" label="End game" onPress={() => send({ type: 'endGame', ...base, court: where.court.number })} />
               : <Button tone="primary" label="Start game" onPress={() => send({ type: 'startGame', ...base, court: where.court.number })} />}
@@ -141,15 +148,15 @@ function LiveView({ session, live }: { session: Session; live: LiveSession }) {
         </Card>
       )}
 
-      <Title size={26}>Queue</Title>
-      {live.queue.length === 0 && <Body soft>Nobody is waiting.</Body>}
-      {live.queue.map((group, i) => (
-        <QueueGroup key={group.id} group={group} position={i + 1} live={live} me={me.id}
-          onJoin={playing ? undefined : () => send({ type: 'joinGroup', ...base, playerId: me.id, groupId: group.id })} />
-      ))}
+      <Section title="Queue" hint="Groups go on court in this order.">
+        {live.queue.length === 0 && <Body soft>Nobody is waiting.</Body>}
+        {live.queue.map((group, i) => (
+          <QueueGroup key={group.id} group={group} position={i + 1} live={live} me={me.id}
+            onJoin={playing ? undefined : () => send({ type: 'joinGroup', ...base, playerId: me.id, groupId: group.id })} />
+        ))}
+      </Section>
 
-      <Title size={26}>Courts</Title>
-      <Card>
+      <Section title="Courts">
         {live.courts.map((court) => (
           <View key={court.number} style={{ flexDirection: 'row', gap: 12 }}>
             <Text style={[s.courtNumber, court.game?.state === 'called' && { backgroundColor: color.call, color: color.ink }]}>{court.number}</Text>
@@ -158,10 +165,35 @@ function LiveView({ session, live }: { session: Session; live: LiveSession }) {
             </Body>
           </View>
         ))}
-      </Card>
+      </Section>
       <Button
         tone="danger" label="Check out and go home"
         onPress={() => confirm({ title: 'Check out?', detail: 'You’ll leave your group, and your spot opens for someone else.', action: 'Check out', onConfirm: () => send({ type: 'checkOut', ...base, playerId: me.id }) })}
+      />
+      {dialog}
+    </>
+  );
+}
+
+/** For sports without a court queue: who's here, and a way to leave. */
+function CheckedInView({ session, live }: { session: Session; live: LiveSession }) {
+  const me = useMe();
+  const send = useSend({ kind: 'member', memberId: me.id });
+  const [confirm, dialog] = useConfirm();
+  const others = live.players.filter((p) => p.id !== me.id);
+  return (
+    <>
+      <Card>
+        <Title size={28}>You’re checked in</Title>
+        <Body>Teams are picked at the venue. Head to the courts when you’re ready.</Body>
+      </Card>
+      <Card>
+        <Title size={22}>{plural(live.players.length, 'player')} here</Title>
+        <Body soft>{['You', ...others.map((p) => shortName(p.name))].join(', ')}</Body>
+      </Card>
+      <Button
+        tone="danger" label="Check out and go home"
+        onPress={() => confirm({ title: 'Check out?', detail: 'The organizer will see that you’ve left.', action: 'Check out', onConfirm: () => send({ type: 'checkOut', sessionId: session.id, playerId: me.id }) })}
       />
       {dialog}
     </>
@@ -181,9 +213,10 @@ function QueueGroup({ group, position, live, me, onJoin }: { group: Group; posit
           mine || !onJoin ? (
             <View key={i} style={[s.slot, s.open]}><Text style={{ fontSize: 16, color: color.inkSoft }}>Open spot</Text></View>
           ) : (
-            <Pressable key={i} accessibilityRole="button" accessibilityLabel={`Join group ${position}`} onPress={onJoin} style={[s.slot, s.open]}>
+            <Clickable key={i} accessibilityRole="button" accessibilityLabel={`Join group ${position}`} onPress={onJoin}
+              style={({ hovered }) => [s.slot, s.open, hovered && { backgroundColor: color.courtTint, borderColor: color.court, borderStyle: 'solid' }]}>
               <Text style={{ fontFamily: font.label, fontSize: 18, color: color.court }}>Join</Text>
-            </Pressable>
+            </Clickable>
           ),
         )}
       </View>
@@ -194,9 +227,9 @@ function QueueGroup({ group, position, live, me, onJoin }: { group: Group; posit
 
 const s = StyleSheet.create({
   courtNumber: { fontFamily: font.display, fontSize: 22, lineHeight: 34, width: 34, textAlign: 'center', borderRadius: 6, overflow: 'hidden', backgroundColor: color.court, color: color.white },
-  group: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: color.surface, borderRadius: 10, padding: 10, borderWidth: 2, borderColor: color.surface },
+  group: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: color.page, borderRadius: 10, padding: 10, borderWidth: 2, borderColor: color.page },
   position: { fontFamily: font.display, fontSize: 28, width: 28, textAlign: 'center', color: color.ink },
   slots: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-  slot: { flexBasis: '47%', flexGrow: 1, minHeight: 44, borderRadius: 6, backgroundColor: color.page, paddingHorizontal: 10, justifyContent: 'center' },
+  slot: { flexBasis: '47%', flexGrow: 1, minHeight: 48, borderRadius: 6, backgroundColor: color.surface, paddingHorizontal: 10, justifyContent: 'center' },
   open: { backgroundColor: color.surface, borderWidth: 1, borderStyle: 'dashed', borderColor: color.inkSoft },
 });
