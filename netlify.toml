@@ -1,0 +1,17 @@
+# Netlify builds and hosts the website from this repository.
+# It reads this file on every push to main.
+
+[build]
+  command = "npx expo export -p web"
+  publish = "dist"
+
+[build.environment]
+  NODE_VERSION = "24"
+
+# The app picks which page to show itself, so every address (like /login)
+# has to load index.html. Without this, refreshing or opening a shared link
+# to any page but the home page shows Netlify's "Page not found".
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200
